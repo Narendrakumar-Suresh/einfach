@@ -1,5 +1,21 @@
 """einfach: a small functional deep learning framework on JAX."""
-from . import attention, data, losses, nn, optim
-from .checkpoint import load, save
-from .core import get_buffer, is_training, module, next_key, param, scope
-from .train import Net, State, grad, model, update
+from . import attention as attention
+from . import data as data
+from . import losses as losses
+from . import nn as nn
+from . import optim as optim
+from .checkpoint import load as load
+from .checkpoint import save as save
+from .core import get_buffer as get_buffer
+from .core import is_training as is_training
+from .core import module as module
+from .core import next_key as next_key
+from .core import param as param
+from .core import scope as scope
+from .train import Net as Net
+from .train import State as State
+from .train import apply as apply
+from .train import grad as grad
+from .train import init as init
+from .train import model as model
+from .train import update as update

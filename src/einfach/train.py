@@ -1,12 +1,16 @@
 """Models, gradients and updates."""
-import copy, functools
+import copy
+import functools
 from typing import Any, NamedTuple
+
 import jax
 import jax.numpy as jnp
 import numpy as np
+
 from .core import _Ctx, _run
 from .losses import cross_entropy
 from .optim import adamw
+
 
 class State(NamedTuple):
     params: Any
@@ -103,7 +107,27 @@ def model(fn, **options):
     """Decorator: call the function directly; it also gets .fit()."""
     return Net(fn, **options)
 
-@functools.lru_cache(maxsize=None)
+def init(fn, rng, x, opt=None):
+    """Create a State for a plain function `fn` from `rng` and one example batch.
+
+    The returned State(params, buffers, opt, key, step) is a plain pytree
+    you thread through grad/update yourself — no model object involved.
+    `opt` defaults to AdamW and is only used to initialize the optimizer
+    state stored in the State.
+    """
+    opt = opt or adamw()
+    init_key, run_key = jax.random.split(rng)
+    c = _Ctx({}, {}, init_key, training=False, init=True)
+    _run(c, fn, x)
+    return State(c.params, c.buffers, opt.init(c.params),
+                 run_key, jnp.zeros((), jnp.int32))
+
+def apply(fn, state, x):
+    """Run a plain function `fn` in eval mode with `state`."""
+    c = _Ctx(state.params, state.buffers, state.key, training=False, init=False)
+    return _run(c, fn, x)
+
+@functools.cache
 def _compile_grad(fn, loss_fn):
     @jax.jit
     def run(params, buffers, key, x, y):
@@ -116,8 +140,16 @@ def _compile_grad(fn, loss_fn):
     return run
 
 def grad(loss_fn):
-    """loss, grads = einfach.grad(loss_fn)(model, batch), batch = (x, y)"""
+    """Object form: loss, grads = einfach.grad(loss_fn)(model, (x, y))
+    State form: loss, grads, state = einfach.grad(loss_fn)(fn, state, x, y)
+    (buffers/step are carried into the returned state; params untouched)."""
     def grad_fn(model, *batch):
+        if len(batch) == 3 and isinstance(batch[0], State):
+            fn, state, x, y = model, batch[0], batch[1], batch[2]
+            key = jax.random.fold_in(state.key, state.step)
+            loss, grads, buffers = _compile_grad(fn, loss_fn)(
+                state.params, state.buffers, key, x, y)
+            return loss, grads, state._replace(buffers=buffers, step=state.step + 1)
         x, y = batch[0] if len(batch) == 1 else batch
         if model.state is None:
             model.state = model.init(x)
@@ -130,8 +162,13 @@ def grad(loss_fn):
     return grad_fn
 
 def update(model, grads, optimizer):
-    """Return a new model with updated weights; `model` keeps its own.
+    """Object form: return a new model with updated weights; `model` keeps
+    its own. State form: return a new State with updated params/opt.
     Create the optimizer once: a different one starts with fresh state."""
+    if isinstance(model, State):
+        updates, new_opt = optimizer.update(grads, model.opt, model.params)
+        params = jax.tree.map(jnp.add, model.params, updates)
+        return model._replace(params=params, opt=new_opt)
     if model.state is None:
         raise RuntimeError("call einfach.grad(loss_fn)(model, x, y) before update")
     state = model.state

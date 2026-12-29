@@ -1,7 +1,52 @@
 """Layers."""
 import jax
 import jax.numpy as jnp
-from .core import scope, module, param, get_buffer, next_key, is_training
+from jax.nn import (
+    elu,
+    gelu,
+    leaky_relu,
+    log_softmax,
+    mish,
+    relu,
+    selu,
+    sigmoid,
+    silu,
+    softmax,
+    softplus,
+    swish,
+    tanh,
+)
+
+__all__ = [
+    "batch_norm",
+    "cnn",
+    "conv1d",
+    "conv2d",
+    "dropout",
+    "elu",
+    "embedding",
+    "flatten",
+    "gelu",
+    "layer_norm",
+    "leaky_relu",
+    "linear",
+    "log_softmax",
+    "max_pool",
+    "mish",
+    "relu",
+    "selu",
+    "sigmoid",
+    "silu",
+    "softmax",
+    "softplus",
+    "swish",
+    "tanh",
+]
+
+from .core import get_buffer, is_training, module, next_key, param, scope
+
+# Activations above are re-exported from jax.nn, so user code can write
+# einfach.nn.relu / nn.gelu / nn.silu instead of reaching into jax.nn.
 
 _lecun = jax.nn.initializers.lecun_normal()
 
@@ -69,6 +114,25 @@ def conv2d(in_dim, out_dim, kernel=3, stride=1, padding="SAME", name=None):
             return y + param("b", (out_dim,), _zeros)
     return layer
 
+def conv1d(in_dim, out_dim, kernel=3, stride=1, padding="SAME", name=None, groups=1):
+    """1D convolution on (batch, time, channels) input, via lax.conv_general_dilated.
+
+    `groups` splits channels for grouped/depthwise convs (groups=in_dim is depthwise).
+    `padding` may be "SAME"/"VALID" or explicit [(left, right)] pairs (e.g. causal:
+    [(kernel - 1, 0)]).
+    """
+    def layer(x):
+        if x.shape[-1] != in_dim:
+            raise ValueError(f"conv1d expects {in_dim} channels, got {x.shape[-1]}")
+        with scope("conv1d", name):
+            w = param("w", (kernel, in_dim // groups, out_dim), _lecun)
+            y = jax.lax.conv_general_dilated(
+                x, w, (stride,), padding,
+                dimension_numbers=("NWC", "WIO", "NWC"),
+                feature_group_count=groups)
+            return y + param("b", (out_dim,), _zeros)
+    return layer
+
 def max_pool(size=2):
     """Max over non-overlapping size x size windows of NHWC input."""
     def layer(x):
@@ -79,3 +143,16 @@ def max_pool(size=2):
 def flatten(x):
     """Keep the batch axis, merge the rest."""
     return x.reshape(x.shape[0], -1)
+
+def cnn(x):
+    """Small CNN classifier for (batch, 28, 28, 1) input -> (batch, 10) logits.
+
+    Two parallel conv branches (3x3 and 1x1) merged channel-wise, then pooled
+    and classified. Wrap it with @einfach.model to train it.
+    """
+    stem = max_pool(2)(relu(conv2d(1, 16)(x)))
+    a = relu(conv2d(16, 16, kernel=3)(stem))
+    b = relu(conv2d(16, 16, kernel=1)(stem))
+    merged = jnp.concatenate([a, b], axis=-1)     # 32 channels
+    h = flatten(max_pool(2)(merged))
+    return linear(32 * 7 * 7, 10)(h)
