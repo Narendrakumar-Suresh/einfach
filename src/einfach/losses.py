@@ -2,6 +2,7 @@
 import jax
 import jax.numpy as jnp
 
+
 def cross_entropy(logits, labels):
     """Mean cross-entropy from logits and integer labels."""
     logp = jax.nn.log_softmax(logits)

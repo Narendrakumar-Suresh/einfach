@@ -1,9 +1,12 @@
 """Save and load."""
 import copy
+
 import jax
 import jax.numpy as jnp
 import numpy as np
+
 from .train import Net
+
 
 def save(path, model):
     """Write the model's weights, buffers, optimizer state and step."""

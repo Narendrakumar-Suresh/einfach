@@ -1,11 +1,13 @@
 import jax
 import jax.numpy as jnp
+
 import einfach
+
 
 @einfach.module
 def block(x, width):
     x = einfach.nn.batch_norm(einfach.nn.linear(x.shape[-1], width)(x))
-    return einfach.nn.dropout(jax.nn.gelu(x), 0.1)
+    return einfach.nn.dropout(einfach.nn.gelu(x), 0.1)
 
 def model(x):
     x = block(x, 64)

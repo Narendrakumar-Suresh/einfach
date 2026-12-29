@@ -15,6 +15,9 @@ dependencies = [
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.ty.environment]
+python = ".venv"
+
 [dependency-groups]
 dev = [
     "ruff>=0.17.8",

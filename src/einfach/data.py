@@ -2,6 +2,7 @@
 import jax
 import jax.numpy as jnp
 
+
 def batches(data, size, seed=None):
     """Yield (x, y) batches from a (x, y) tuple. Pass `seed` to shuffle."""
     n = len(data[0])

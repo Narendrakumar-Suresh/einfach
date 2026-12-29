@@ -1,5 +1,9 @@
 """Where state lives. Layers use these to create and read weights."""
-import contextlib, functools, threading, zlib
+import contextlib
+import functools
+import threading
+import zlib
+
 import jax
 
 _local = threading.local()
